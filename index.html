@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pokémon 3D Arena</title>
+<style>
+  :root{--ink:#17203a;--cream:#fffaf0;--yellow:#ffd84d;--red:#ff4c55;--blue:#3d86e7}
+  *{box-sizing:border-box} html,body{width:100%;height:100%;margin:0;overflow:hidden;font-family:Arial,Helvetica,sans-serif;background:#171b33;color:var(--ink);touch-action:none}
+  #game{position:relative;width:100%;height:100%;overflow:hidden}
+  canvas{display:block;width:100%;height:100%}
+  .topbar{position:absolute;left:50%;top:22px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;z-index:5}
+  .pill{height:42px;border:3px solid #fff;border-radius:24px;background:rgba(24,31,67,.88);box-shadow:0 5px 0 rgba(16,20,49,.3);color:white;display:flex;align-items:center;gap:8px;padding:0 15px;font-weight:900;font-size:13px;text-transform:uppercase;letter-spacing:.8px}
+  .ball{width:23px;height:23px;border-radius:50%;border:2px solid white;background:linear-gradient(#ff5961 0 43%,#243052 44% 57%,#f8f8f3 58%);position:relative}.ball:after{content:"";position:absolute;width:7px;height:7px;border:2px solid #26304e;border-radius:50%;background:white;left:6px;top:6px}
+  #hudLeft,#hudRight{position:absolute;z-index:5;top:88px;width:260px;border:4px solid #26304e;border-radius:18px;background:rgba(255,250,240,.96);box-shadow:0 7px 0 rgba(24,28,57,.18);padding:12px 14px 10px}
+  #hudLeft{left:38px}#hudRight{right:38px}
+  .hudName{display:flex;justify-content:space-between;align-items:center;font-size:19px;font-weight:1000}.lv{font-size:12px;color:#78809a}.bar{height:12px;border:2px solid #26304e;border-radius:8px;background:#dfe3e8;overflow:hidden;margin-top:8px}.fill{height:100%;width:100%;background:#65d66f;transition:width .35s}.hpText{text-align:right;font-size:10px;font-weight:900;color:#69718a;margin-top:4px}
+  #dialog{position:absolute;z-index:8;left:50%;bottom:28px;transform:translateX(-50%);width:min(760px,calc(100% - 40px));min-height:112px;border:5px solid #26304e;border-radius:22px;background:var(--cream);box-shadow:0 9px 0 rgba(25,29,61,.22),0 15px 35px rgba(27,31,61,.15);padding:18px 22px}
+  #dialogText{font-size:22px;font-weight:900;line-height:1.25;margin:0 0 12px}.prompt{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:1.4px;color:#8890a7}
+  #moves{position:absolute;z-index:9;right:28px;bottom:28px;display:grid;grid-template-columns:1fr 1fr;gap:9px;width:min(410px,calc(100% - 56px))}
+  .move{height:74px;border:4px solid #26304e;border-radius:18px;background:white;box-shadow:0 6px 0 #26304e;color:#26304e;font-weight:1000;font-size:16px;cursor:pointer;text-transform:uppercase;letter-spacing:.4px;transition:.08s}.move:hover{transform:translateY(-3px);filter:brightness(1.03)}.move:active{transform:translateY(4px);box-shadow:0 2px 0 #26304e}.move:disabled{opacity:.5;cursor:default}.move[data-type="fire"]{background:#ffb34e}.move[data-type="electric"]{background:#ffe05b}.move[data-type="normal"]{background:#edf0f4}.move[data-type="water"]{background:#74b9ff}
+  .flash{position:absolute;z-index:7;inset:0;background:white;pointer-events:none;opacity:0}.flash.go{animation:flash .28s}@keyframes flash{0%{opacity:0}35%{opacity:.8}100%{opacity:0}}
+  #win{position:absolute;z-index:20;inset:0;background:rgba(24,28,57,.48);display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}.winCard{width:min(390px,calc(100% - 40px));text-align:center;border:5px solid #26304e;border-radius:28px;background:#fffaf0;box-shadow:0 12px 0 rgba(24,28,57,.25);padding:28px}.winCard h1{margin:0;font-size:38px}.winCard p{font-weight:800;color:#737b94}.again{border:4px solid #26304e;border-radius:15px;background:#ffd84d;height:54px;padding:0 25px;font-weight:1000;font-size:16px;cursor:pointer;box-shadow:0 5px 0 #26304e}
+  @media(max-width:700px){.topbar{top:10px}.pill{height:36px;font-size:10px;padding:0 9px}#hudLeft,#hudRight{top:60px;width:43%;padding:8px 10px}#hudLeft{left:10px}#hudRight{right:10px}.hudName{font-size:14px}.lv{font-size:9px}.bar{height:9px;margin-top:5px}.hpText{display:none}#dialog{bottom:12px;min-height:92px;padding:12px 15px}#dialogText{font-size:16px}#moves{right:12px;bottom:12px;width:calc(100% - 24px)}.move{height:64px;font-size:12px}}
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="c"></canvas>
+  <div class="topbar"><div class="pill"><span class="ball"></span>VS</div><div class="pill" id="turn">YOUR TURN</div></div>
+  <div id="hudLeft"><div class="hudName"><span>FLAREON</span><span class="lv">Lv. 24</span></div><div class="bar"><div id="pHp" class="fill"></div></div><div id="pHpText" class="hpText">92 / 92 HP</div></div>
+  <div id="hudRight"><div class="hudName"><span>VOLBIT</span><span class="lv">Lv. 23</span></div><div class="bar"><div id="eHp" class="fill"></div></div><div id="eHpText" class="hpText">78 / 78 HP</div></div>
+  <div id="dialog"><p id="dialogText">Choose your move!</p><div class="prompt" id="prompt">Battle begins</div></div>
+  <div id="moves">
+    <button class="move" data-type="fire" data-name="Flame Burst" data-dmg="24">Flame Burst</button>
+    <button class="move" data-type="normal" data-name="Quick Attack" data-dmg="18">Quick Attack</button>
+    <button class="move" data-type="electric" data-name="Volt Tackle" data-dmg="21">Volt Tackle</button>
+    <button class="move" data-type="fire" data-name="Ember" data-dmg="16">Ember</button>
+  </div>
+  <div class="flash" id="flash"></div>
+  <div id="win"><div class="winCard"><h1 id="winTitle">Victory!</h1><p id="winText">Flareon wins the battle!</p><button class="again" id="again">Battle Again</button></div></div>
+</div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const sky={top:'#7ed7f0',bottom:'#c8ecdc'};let t=0,shake=0,playerHit=0,enemyHit=0,ended=false;
+let pHp=92,eHp=78,pMax=92,eMax=78;
+function roundRect(c,x,y,w,h,r,fill){c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill()}
+function ellipse(x,y,rx,ry,fill){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill()}
+function poly(points,fill){ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fillStyle=fill;ctx.fill()}
+function grassPatch(cx,cy,rx,ry){ellipse(cx,cy,rx,ry,'#69b879');ellipse(cx-10,cy-3,rx*.6,ry*.55,'#77c485')}
+function drawArena(){
+  let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,sky.top);g.addColorStop(.62,sky.bottom);g.addColorStop(1,'#b7dfad');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // distant hills
+  ctx.fillStyle='#74b7a2';ctx.beginPath();ctx.moveTo(0,H*.48);ctx.quadraticCurveTo(W*.18,H*.32,W*.38,H*.48);ctx.quadraticCurveTo(W*.55,H*.34,W*.72,H*.47);ctx.quadraticCurveTo(W*.86,H*.35,W,H*.46);ctx.lineTo(W,H*.64);ctx.lineTo(0,H*.64);ctx.fill();
+  ctx.fillStyle='#91c8a5';ctx.beginPath();ctx.moveTo(0,H*.54);ctx.quadraticCurveTo(W*.22,H*.44,W*.45,H*.55);ctx.quadraticCurveTo(W*.68,H*.42,W,H*.55);ctx.lineTo(W,H*.68);ctx.lineTo(0,H*.68);ctx.fill();
+  // stadium floor
+  const floor=ctx.createLinearGradient(0,H*.48,0,H);floor.addColorStop(0,'#86c68a');floor.addColorStop(1,'#69ae78');ctx.fillStyle=floor;ctx.beginPath();ctx.moveTo(0,H*.56);ctx.quadraticCurveTo(W*.5,H*.42,W,H*.56);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+  // battle circles
+  grassPatch(W*.27,H*.72,W*.16,H*.065);grassPatch(W*.73,H*.62,W*.15,H*.055);
+  ctx.globalAlpha=.38;ellipse(W*.27,H*.72,W*.14,H*.055,'#4a9461');ellipse(W*.73,H*.62,W*.13,H*.05,'#4a9461');ctx.globalAlpha=1;
+  // fence
+  ctx.strokeStyle='#f1f5df';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,H*.61);ctx.quadraticCurveTo(W*.5,H*.53,W,H*.61);ctx.stroke();
+  ctx.fillStyle='#fffdf1';for(let x=18;x<W;x+=58){ctx.fillRect(x,H*.59,7,24)}
+}
+function drawFlareon(x,y,s,hit){
+  ctx.save();ctx.translate(x+(hit?Math.sin(t*50)*s*.15:0),y);ctx.scale(s,s);
+  if(hit)ctx.filter='brightness(2)';
+  // tail
+  ctx.fillStyle='#fff5df';ctx.beginPath();ctx.moveTo(-28,-42);ctx.bezierCurveTo(-75,-62,-82,-20,-58,-8);ctx.bezierCurveTo(-38,-20,-25,-28,-28,-42);ctx.fill();ctx.fillStyle='#f2a638';ctx.beginPath();ctx.moveTo(-55,-18);ctx.bezierCurveTo(-75,-28,-70,-7,-52,-1);ctx.lineTo(-43,-11);ctx.fill();
+  // body
+  ellipse(0,0,38,48,'#f0a33c');ellipse(-30,32,12,26,'#cf7a30');ellipse(30,32,12,26,'#cf7a30');
+  // chest
+  ellipse(0,17,25,31,'#ffe9b5');
+  // head
+  ellipse(0,-48,39,36,'#f0a33c');
+  // ears
+  poly([[-28,-68],[-38,-112],[4,-82]],'#bd7130');poly([[-28,-68],[-38,-112],[-14,-78]],'#f0a33c');poly([[28,-68],[38,-112],[-4,-82]],'#bd7130');poly([[28,-68],[38,-112],[14,-78]],'#f0a33c');
+  // mane
+  ctx.fillStyle='#fff0c8';for(let i=-2;i<=2;i++){ctx.beginPath();ctx.ellipse(i*10,-72,9,23,-i*.18,0,Math.PI*2);ctx.fill()}
+  // face
+  ellipse(-13,-52,4,5,'#26304e');ellipse(13,-52,4,5,'#26304e');ellipse(0,-42,3,2,'#26304e');ellipse(-18,-40,8,4,'#fff0bd');ellipse(18,-40,8,4,'#fff0bd');
+  ctx.restore();
+}
+function drawVolbit(x,y,s,hit){
+  ctx.save();ctx.translate(x+(hit?Math.sin(t*50)*s*.15:0),y);ctx.scale(s,s);
+  if(hit)ctx.filter='brightness(2)';
+  // tail lightning
+  ctx.fillStyle='#f9d849';ctx.beginPath();ctx.moveTo(25,-28);ctx.lineTo(68,-62);ctx.lineTo(55,-30);ctx.lineTo(82,-12);ctx.lineTo(45,-8);ctx.lineTo(36,18);ctx.closePath();ctx.fill();
+  ellipse(0,0,34,42,'#f3c95a');ellipse(-24,28,11,22,'#dfaa43');ellipse(24,28,11,22,'#dfaa43');
+  ellipse(0,-43,37,34,'#f3c95a');
+  // ears
+  poly([[-26,-63],[-45,-105],[-5,-76]],'#f3c95a');poly([[-45,-105],[-37,-96],[-29,-70]],'#26304e');poly([[26,-63],[45,-105],[5,-76]],'#f3c95a');poly([[45,-105],[37,-96],[29,-70]],'#26304e');
+  // cheek and face
+  ellipse(-27,-42,10,13,'#ef7357');ellipse(27,-42,10,13,'#ef7357');ellipse(-12,-48,4,5,'#26304e');ellipse(12,-48,4,5,'#26304e');ctx.fillStyle='#26304e';ctx.beginPath();ctx.moveTo(-5,-38);ctx.quadraticCurveTo(0,-31,5,-38);ctx.fill();ellipse(0,-35,3,2,'#26304e');
+  ctx.restore();
+}
+function render(){t+=.016;shake*=.85;ctx.save();ctx.translate(shake*(Math.random()-.5),shake*(Math.random()-.5));drawArena();
+  const bob=Math.sin(t*2)*4;drawFlareon(W*.27,H*.74,Math.max(.75,Math.min(1.15,W/900)),playerHit>0);drawVolbit(W*.73,H*.64+bob,Math.max(.75,Math.min(1.12,W/900)),enemyHit>0);ctx.restore();
+  if(playerHit>0)playerHit--;if(enemyHit>0)enemyHit--;
+  requestAnimationFrame(render)}render();
+const moves=document.querySelectorAll('.move'),dialog=document.getElementById('dialogText'),prompt=document.getElementById('prompt'),turn=document.getElementById('turn'),flash=document.getElementById('flash');
+function setHp(){let pp=pHp/pMax*100,ep=eHp/eMax*100;document.getElementById('pHp').style.width=pp+'%';document.getElementById('eHp').style.width=ep+'%';document.getElementById('pHpText').textContent=pHp+' / '+pMax+' HP';document.getElementById('eHpText').textContent=eHp+' / '+eMax+' HP';document.querySelectorAll('.fill').forEach(el=>{let value=parseFloat(el.style.width);el.style.background=value<25?'#ff5961':value<55?'#ffd84d':'#65d66f'})}
+function disable(v){moves.forEach(m=>m.disabled=v)}
+function attack(el){if(ended||el.disabled)return;disable(true);const dmg=+el.dataset.dmg+(Math.random()*5|0);eHp=Math.max(0,eHp-dmg);enemyHit=10;shake=8;flash.classList.remove('go');void flash.offsetWidth;flash.classList.add('go');dialog.textContent='Flareon used '+el.dataset.name+'!';prompt.textContent=dmg+' damage dealt';turn.textContent='FLAREON ATTACK';setHp();setTimeout(()=>{if(eHp<=0)return win(true);enemyTurn()},900)}
+function enemyTurn(){const attacks=[['Spark',14],['Thunder Shock',17],['Nuzzle',12]],a=attacks[Math.random()*attacks.length|0],d=a[1]+(Math.random()*4|0);dialog.textContent='Volbit used '+a[0]+'!';prompt.textContent=d+' damage taken';turn.textContent="VOLBIT'S TURN";playerHit=10;shake=6;pHp=Math.max(0,pHp-d);setHp();setTimeout(()=>{if(pHp<=0)return win(false);dialog.textContent='Choose your move!';prompt.textContent='What will Flareon do?';turn.textContent='YOUR TURN';disable(false)},900)}
+function win(player){ended=true;disable(true);setTimeout(()=>{document.getElementById('winTitle').textContent=player?'Victory!':'Defeat';document.getElementById('winText').textContent=player?'Flareon wins the battle!':'Volbit wins the battle!';document.getElementById('win').style.display='flex'},500)}
+moves.forEach(m=>m.addEventListener('click',()=>attack(m)));document.getElementById('again').onclick=()=>location.reload();
+</script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+  <title>Coin Leap</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#62aee8; font-family:Arial Rounded MT Bold,Arial,sans-serif; touch-action:none; }
+    canvas { display:block; width:100%; height:100%; image-rendering:auto; }
+    #hud { position:fixed; inset:0 0 auto 0; height:82px; pointer-events:none; z-index:3; }
+    .pill { position:absolute; top:18px; height:48px; border:4px solid rgba(255,255,255,.9); border-radius:24px; background:rgba(35,82,150,.78); box-shadow:0 5px 0 rgba(19,55,104,.35), inset 0 2px rgba(255,255,255,.18); color:white; display:flex; align-items:center; gap:9px; padding:0 15px; font-weight:900; letter-spacing:.5px; text-shadow:0 2px rgba(0,0,0,.25); }
+    #coins { left:18px; } #level { right:18px; }
+    .coinIcon { width:24px; height:32px; border-radius:50%; background:linear-gradient(90deg,#ffb000 0 22%,#ffe45c 23% 70%,#c97900 71%); border:3px solid #fff59a; box-shadow:inset 0 0 0 3px #ef9a00,0 2px rgba(0,0,0,.2); }
+    #power { position:fixed; left:50%; top:74px; transform:translateX(-50%); z-index:4; color:white; font-size:14px; font-weight:900; text-shadow:0 2px 3px rgba(0,0,0,.55); white-space:nowrap; pointer-events:none; }
+    #powerbar { position:fixed; left:50%; top:98px; width:min(280px,52vw); height:10px; transform:translateX(-50%); z-index:4; border:2px solid white; border-radius:8px; background:rgba(35,82,150,.65); overflow:hidden; pointer-events:none; }
+    #powerfill { width:0%; height:100%; background:linear-gradient(90deg,#ffe44d,#ff9d27,#ff5148); transition:width .25s; }
+    .control { position:fixed; bottom:max(22px,env(safe-area-inset-bottom)); z-index:5; width:82px; height:82px; border:4px solid rgba(255,255,255,.85); border-radius:50%; background:rgba(28,73,143,.58); box-shadow:0 7px 0 rgba(12,48,98,.28), inset 0 3px rgba(255,255,255,.18); color:white; display:flex; align-items:center; justify-content:center; font-size:42px; font-weight:900; user-select:none; -webkit-user-select:none; }
+    .control:active { transform:translateY(4px); box-shadow:0 3px 0 rgba(12,48,98,.28); }
+    #left { left:max(22px,env(safe-area-inset-left)); } #right { left:max(116px,calc(env(safe-area-inset-left) + 116px)); } #jump { right:max(22px,env(safe-area-inset-right)); background:rgba(239,72,72,.68); }
+    #overlay { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center; justify-content:center; background:rgba(41,128,190,.35); backdrop-filter:blur(3px); color:white; text-align:center; }
+    #overlay.hidden { display:none; }
+    #card { min-width:min(440px,86vw); border:5px solid white; border-radius:28px; padding:28px 32px 24px; background:linear-gradient(#4d95df,#3274bf); box-shadow:0 12px 0 rgba(20,70,130,.45), 0 18px 40px rgba(0,0,0,.18); }
+    h1 { margin:0 0 8px; font-size:clamp(38px,8vw,68px); line-height:.95; text-shadow:0 5px rgba(20,75,130,.5); }
+    #subtitle { margin:10px 0 22px; font-weight:900; }
+    button#start { border:4px solid white; border-radius:18px; padding:13px 28px; background:#f5c842; color:#7b3818; font:900 20px Arial,sans-serif; box-shadow:0 6px 0 #be751f; cursor:pointer; }
+    button#start:active { transform:translateY(4px); box-shadow:0 2px 0 #be751f; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud"><div id="coins" class="pill"><span class="coinIcon"></span><span id="coinCount">0</span></div><div id="level" class="pill"><span>ZONE</span><span id="zone">1</span></div></div>
+  <div id="power">JUMP POWER 1</div><div id="powerbar"><div id="powerfill"></div></div>
+  <div id="left" class="control">‹</div><div id="right" class="control">›</div><div id="jump" class="control">▲</div>
+  <div id="overlay"><div id="card"><h1 id="title">COIN<br>LEAP</h1><p id="subtitle">Every coin makes you jump higher!</p><button id="start">START GAME</button></div></div>
+
+<script>
+(() => {
+const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+const coinEl=document.getElementById('coinCount'), zoneEl=document.getElementById('zone'), powerEl=document.getElementById('power'), powerFill=document.getElementById('powerfill');
+let W=0,H=0,DPR=1, time=0, state='menu', coins=0, zone=1, camera=0, shake=0;
+const keys={left:false,right:false,jump:false};
+let player={x:120,y:0,vx:0,vy:0,w:30,h:42,onGround:false,inv:0,face:1};
+let platforms=[], coinItems=[], enemies=[], particles=[], goal=null;
+
+function resize(){DPR=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight; canvas.width=W*DPR; canvas.height=H*DPR; canvas.style.width=W+'px'; canvas.style.height=H+'px'; ctx.setTransform(DPR,0,0,DPR,0,0);}
+addEventListener('resize',resize); resize();
+
+function worldH(){return H;}
+function groundY(){return H-68;}
+function buildLevel(){
+  platforms=[]; coinItems=[]; enemies=[]; particles=[];
+  const gy=groundY();
+  platforms.push({x:-100,y:gy,w:780,h:120,type:'ground'}, {x:760,y:gy,w:640,h:120,type:'ground'}, {x:1470,y:gy,w:700,h:120,type:'ground'}, {x:2260,y:gy,w:900,h:120,type:'ground'});
+  const bricks=[ [360,gy-120,170],[590,gy-210,120],[870,gy-150,150],[1060,gy-290,130],[1260,gy-205,170],[1510,gy-130,130],[1760,gy-225,180],[2040,gy-330,140],[2240,gy-210,170],[2480,gy-115,140],[2700,gy-210,210] ];
+  bricks.forEach(b=>platforms.push({x:b[0],y:b[1],w:b[2],h:24,type:'brick'}));
+  const coinPositions=[[300,gy-75],[410,gy-175],[630,gy-265],[830,gy-205],[920,gy-205],[1100,gy-345],[1310,gy-260],[1560,gy-185],[1810,gy-280],[1890,gy-280],[2080,gy-385],[2290,gy-265],[2530,gy-170],[2740,gy-265],[2820,gy-265]];
+  coinPositions.forEach(p=>coinItems.push({x:p[0],y:p[1],taken:false,r:12,spin:Math.random()*6}));
+  enemies=[{x:720,y:gy-28,w:36,h:28,v:55,min:680,max:820,dir:-1},{x:1840,y:gy-28,w:36,h:28,v:70,min:1720,max:1990,dir:1},{x:2500,y:gy-28,w:36,h:28,v:65,min:2420,max:2680,dir:-1}];
+  goal={x:2990,y:gy-70,w:44,h:70};
+  player.x=120; player.y=gy-player.h; player.vx=0; player.vy=0; camera=0;
+}
+function resetGame(){coins=0; zone=1; player.inv=0; buildLevel(); updateHud(); state='playing'; document.getElementById('overlay').classList.add('hidden');}
+function updateHud(){coinEl.textContent=coins; zoneEl.textContent=zone; powerEl.textContent='JUMP POWER '+(1+coins); powerFill.style.width=Math.min(100,coins*5)+'%';}
+
+function rectHit(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+function addBurst(x,y,count=10){for(let i=0;i<count;i++){particles.push({x,y,vx:(Math.random()-0.5)*220,vy:-Math.random()*180-50,life:1,size:3+Math.random()*5,color:i%2?'#fff59a':'#ffad20'});}}
+
+let last=performance.now();
+function loop(now){let dt=Math.min(.033,(now-last)/1000); last=now; time+=dt;
+ if(state==='playing') update(dt);
+ draw(); requestAnimationFrame(loop);
+}
+function update(dt){
+  const left=keys.left,right=keys.right;
+  const accel=left||right?1800:2400; if(left){player.vx-=accel*dt;player.face=-1;} if(right){player.vx+=accel*dt;player.face=1;} 
+  player.vx*=left||right?Math.pow(.05,dt):Math.pow(.001,dt); player.vx=Math.max(-280,Math.min(280,player.vx));
+  if(keys.jump&&player.onGround){player.vy=-Math.min(780,470+coins*22);player.onGround=false;addBurst(player.x+player.w/2,player.y+player.h,4);}
+  player.vy+=1050*dt; player.x+=player.vx*dt; player.y+=player.vy*dt;
+  player.onGround=false;
+  for(const p of platforms){if(rectHit(player,p)){if(player.vy>=0&&player.y+player.h-player.vy*dt<=p.y+8){player.y=p.y-player.h;player.vy=0;player.onGround=true;} else if(player.vy<0&&player.y-player.vy*dt>=p.y+p.h-8){player.y=p.y+p.h;player.vy=0;} else if(player.x+player.w/2<p.x+p.w/2)player.x=p.x-player.w; else player.x=p.x+p.w;}}
+  if(player.y>H+180){lose();}
+  player.inv=Math.max(0,player.inv-dt);
+  for(const c of coinItems){if(!c.taken){let dx=player.x+player.w/2-c.x,dy=player.y+player.h/2-c.y;if(dx*dx+dy*dy<34*34){c.taken=true;coins++; updateHud(); addBurst(c.x,c.y,14);}}}
+  for(const e of enemies){e.x+=e.v*e.dir*dt;if(e.x<e.min||e.x>e.max)e.dir*=-1;if(rectHit(player,e)){if(player.vy>100&&player.y+player.h-e.y<20){e.dead=true;player.vy=-360;addBurst(e.x+e.w/2,e.y,10);}else if(player.inv<=0)lose();}}
+  enemies=enemies.filter(e=>!e.dead);
+  if(rectHit(player,goal)){win();}
+  for(const p of particles){p.life-=dt*1.7;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=500*dt;}
+  particles=particles.filter(p=>p.life>0);
+  let target=Math.max(0,Math.min(2800-W,player.x-W*.38));camera+=(target-camera)*Math.min(1,dt*5); shake*=.85;
+}
+
+function lose(){if(state!=='playing')return;state='gameover';document.getElementById('title').innerHTML='OUCH!';document.getElementById('subtitle').textContent=`You collected ${coins} coin${coins===1?'':'s'}`;document.getElementById('start').textContent='TRY AGAIN';document.getElementById('overlay').classList.remove('hidden');}
+function win(){if(state!=='playing')return;state='win';zone++;document.getElementById('title').innerHTML='ZONE<br>CLEAR!';document.getElementById('subtitle').textContent=`${coins} coins • Jump power ${coins+1}`;document.getElementById('start').textContent='NEXT ZONE';document.getElementById('overlay').classList.remove('hidden');}
+
+document.getElementById('start').onclick=resetGame;
+
+function cloud(x,y,s=1){ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(x,y,18*s,0,7);ctx.arc(x+20*s,y-8*s,24*s,0,7);ctx.arc(x+44*s,y,18*s,0,7);ctx.fill();ctx.fillRect(x-2*s,y,48*s,16*s);}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#57acef');sky.addColorStop(1,'#a4def5');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.arc(W*.78-camera*.04,120,60,0,7);ctx.fill();
+ for(let i=-1;i<8;i++)cloud(i*230-camera*.12%230,100+(i%3)*38,.7+(i%2)*.25);
+ ctx.save();ctx.translate(-camera+(shake?(Math.random()-.5)*shake:0),0);
+ // hills
+ ctx.fillStyle='#77bd64'; for(let i=-1;i<18;i++){let x=i*210;ctx.beginPath();ctx.moveTo(x,groundY()+8);ctx.quadraticCurveTo(x+105,groundY()-180,x+210,groundY()+8);ctx.fill();ctx.fillStyle='#63a953';ctx.fillRect(x+100,groundY()-35,28,43);ctx.fillStyle='#77bd64';}
+ for(const p of platforms){if(p.type==='ground'){ctx.fillStyle='#8bd54f';ctx.fillRect(p.x,p.y,p.w,p.h);ctx.fillStyle='#50a83a';for(let x=p.x;x<p.x+p.w;x+=38){ctx.fillRect(x,p.y+17,31,12);}ctx.fillStyle='#b36b35';ctx.fillRect(p.x,p.y+28,p.w,p.h-28);ctx.fillStyle='#c98a55';for(let x=p.x;x<p.x+p.w;x+=28)ctx.fillRect(x,p.y+34,22,22);}else{ctx.fillStyle='#8c3e1e';ctx.fillRect(p.x,p.y,p.w,p.h);ctx.fillStyle='#d8893d';for(let x=p.x;x<p.x+p.w;x+=26){ctx.fillStyle='#d8893d';ctx.fillRect(x,p.y,24,p.h);ctx.strokeStyle='#8c3e1e';ctx.lineWidth=2;ctx.strokeRect(x,p.y,24,p.h);}}}
+ for(const c of coinItems){if(c.taken)continue;let s=.65+Math.abs(Math.cos(time*5+c.spin))*1.0;ctx.save();ctx.translate(c.x,c.y);ctx.scale(s,1);ctx.fillStyle='#ffcf32';ctx.beginPath();ctx.ellipse(0,0,11,15,0,0,7);ctx.fill();ctx.strokeStyle='#fff49a';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle='#df8d00';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,0,5,10,0,0,7);ctx.stroke();ctx.restore();}
+ for(const e of enemies){ctx.fillStyle='#6f3b24';ctx.fillRect(e.x,e.y,e.w,e.h);ctx.fillStyle='#a96a42';ctx.fillRect(e.x+4,e.y+5,e.w-8,12);ctx.fillStyle='#fff';ctx.fillRect(e.x+7,e.y+7,7,7);ctx.fillRect(e.x+22,e.y+7,7,7);ctx.fillStyle='#111';ctx.fillRect(e.x+10,e.y+9,3,5);ctx.fillRect(e.x+24,e.y+9,3,5);ctx.fillStyle='#402318';ctx.fillRect(e.x-2,e.y+e.h-5,12,7);ctx.fillRect(e.x+26,e.y+e.h-5,12,7);}
+ // goal flag
+ ctx.fillStyle='#fff';ctx.fillRect(goal.x+goal.w/2-3,goal.y-110,6,110);ctx.fillStyle='#df4b4b';ctx.beginPath();ctx.moveTo(goal.x+goal.w/2+3,goal.y-105);ctx.lineTo(goal.x+65,goal.y-82);ctx.lineTo(goal.x+goal.w/2+3,goal.y-58);ctx.fill();ctx.fillStyle='#354f40';ctx.fillRect(goal.x-5,goal.y-110,16,110);
+ // particles
+ for(const p of particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,p.size,p.size);}ctx.globalAlpha=1;
+ // player
+ ctx.save();ctx.translate(player.x+player.w/2,player.y+player.h/2);ctx.scale(player.face,1);let run=Math.abs(player.vx)>20&&player.onGround?Math.sin(time*16)*3:0;
+ ctx.fillStyle='#2a63d0';ctx.fillRect(-13,-5,26,18);ctx.fillStyle='#e34b37';ctx.fillRect(-14,-21,28,17);ctx.fillStyle='#fff';ctx.fillRect(-10,-15,20,6);ctx.fillStyle='#f1c58b';ctx.fillRect(-11,-29,22,12);ctx.fillStyle='#e34b37';ctx.beginPath();ctx.ellipse(-2,-31,14,7,0,Math.PI,7);ctx.fill();ctx.fillRect(-15,-31,26,5);ctx.fillStyle='#1d1d25';ctx.fillRect(4,-27,4,5);ctx.fillStyle='#b44a32';ctx.fillRect(-10,13,8,13+run);ctx.fillRect(5,13,8,13-run);ctx.fillStyle='#2b201c';ctx.fillRect(-14,23+run,12,5);ctx.fillRect(3,23-run,12,5);ctx.restore();
+ ctx.restore();
+}
+
+addEventListener('keydown',e=>{if(['ArrowLeft','KeyA'].includes(e.code))keys.left=true;if(['ArrowRight','KeyD'].includes(e.code))keys.right=true;if(['ArrowUp','KeyW','Space'].includes(e.code)){keys.jump=true;e.preventDefault();}if(e.code==='Enter'&&state!=='playing')resetGame();});
+addEventListener('keyup',e=>{if(['ArrowLeft','KeyA'].includes(e.code))keys.left=false;if(['ArrowRight','KeyD'].includes(e.code))keys.right=false;if(['ArrowUp','KeyW','Space'].includes(e.code))keys.jump=false;});
+function bindButton(id,key){const el=document.getElementById(id);const on=e=>{e.preventDefault();keys[key]=true};const off=e=>{e.preventDefault();keys[key]=false};el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);el.addEventListener('pointerleave',off);}bindButton('left','left');bindButton('right','right');bindButton('jump','jump');
+buildLevel(); updateHud(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
